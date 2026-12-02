@@ -61,7 +61,7 @@
         a { color: inherit; text-decoration: none; }
         button, input, select, textarea { font-family: inherit; color: inherit; }
         button { cursor: pointer; border: none; background: none; }
-                /* ==========================================================================
+                        /* ==========================================================================
            LAYOUT PRINCIPAL & CABEÇALHO
            ========================================================================== */
         .container {
@@ -548,7 +548,7 @@
             font-weight: 800;
             border-color: var(--gold-light);
     }
-            /* ==========================================================================
+                /* ==========================================================================
            PASSO 3: DATA E HORÁRIOS LIVRES POR DURAÇÃO REAL DOS SERVIÇOS
            ========================================================================== */
         .dates-scroller {
@@ -1039,7 +1039,6 @@
     </style>
 </head>
 <body>
-
     <div id="toast" class="toast-msg"></div>
 
     <!-- ======================================================================
@@ -1126,10 +1125,6 @@
                     <svg viewBox="0 0 24 24" fill="none" stroke="#E5BE46" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
                     <span>Como Chegar</span>
                 </a>
-                <button type="button" onclick="openMyBookingsModal()" class="pill-btn gold-outline">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
-                    <span>Meus Agendamentos</span>
-                </button>
             </div>
 
             <div class="address-banner" id="header-hours-banner">
@@ -1138,7 +1133,7 @@
             </div>
         </div>
     </header>
-        <!-- ======================================================================
+            <!-- ======================================================================
          CONTEÚDO PRINCIPAL: INICIA PELO BARBEIRO E ROLA PARA SERVIÇOS E DEMAIS OPÇÕES
          ====================================================================== -->
     <main class="container">
@@ -1279,7 +1274,7 @@
         </section>
 
     </main>
-        <!-- ======================================================================
+            <!-- ======================================================================
          RODAPÉ
          ====================================================================== -->
     <footer class="site-footer">
@@ -1313,16 +1308,6 @@
         </div>
     </div>
 
-    <!-- MODAL 2: MEUS AGENDAMENTOS -->
-    <div id="my-bookings-modal" class="modal-backdrop">
-        <div class="modal-card" style="max-width:560px;">
-            <div class="modal-top">
-                <h3 class="modal-title">Meus Agendamentos</h3>
-                <button type="button" class="modal-close" onclick="closeModal('my-bookings-modal')">✕</button>
-            </div>
-            <div id="my-bookings-list"></div>
-        </div>
-    </div>
         <script>
         const FIREBASE_DB_URL = 'https://barbeariamrjone-f3e8a-default-rtdb.firebaseio.com';
         const STORAGE_KEY = 'mr_jone_barbearia_full_v2';
@@ -1560,7 +1545,7 @@
             clearTimeout(window._toastTimer);
             window._toastTimer = setTimeout(() => t.classList.remove('show'), 3400);
         }
-                   function loadSavedData() {
+                            function loadSavedData() {
             try {
                 const raw = localStorage.getItem(STORAGE_KEY);
                 if (!raw) return;
@@ -1781,7 +1766,7 @@
                 console.warn('Falha ao sincronizar com Firebase:', err);
             }
             }
-                    function findMatchedPlanMember() {
+                                  function findMatchedPlanMember() {
             const nameVal = (document.getElementById('client-name')?.value || '').trim().toLowerCase();
             const phoneNorm = normalizePhone(document.getElementById('client-phone')?.value || '');
 
@@ -2067,8 +2052,7 @@
                 }, 400);
             }
         }
-
-        function getSelectedServicesObjects() {
+                   function getSelectedServicesObjects() {
             return appState.services.filter(s => appState.selectedServiceIds.includes(s.id));
         }
 
@@ -2326,8 +2310,8 @@
                     }, 480);
                 }
             }, 300);
-            }
-                    function selectPayment(method) {
+                            }
+                                function selectPayment(method) {
             const restriction = getClientPlanRestriction();
             if (restriction.mode === 'plan_only' && method !== 'Plano Mensal (Assinante)') {
                 showToast('Cliente com plano ativo utiliza a modalidade de Assinante.');
@@ -2784,46 +2768,6 @@
 
         function closeModal(id) {
             document.getElementById(id).classList.remove('open');
-        }
-
-        function openMyBookingsModal() {
-            const container = document.getElementById('my-bookings-list');
-            if (appState.bookings.length === 0) {
-                container.innerHTML = `<p style="text-align:center; color:var(--text-secondary); padding:20px 0; font-size:0.88rem;">Nenhum agendamento encontrado.</p>`;
-            } else {
-                container.innerHTML = appState.bookings.map(b => `
-                    <div class="booking-item-card">
-                        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-                            <strong style="color:var(--gold-light);">${b.id} • ${b.dateLabel} (${b.time} às ${b.endTime})</strong>
-                            <span style="font-size:0.72rem; font-weight:800; text-transform:uppercase; color:${b.status === 'cancelado' ? '#FCA5A5' : '#86EFAC'};">${b.status}</span>
-                        </div>
-                        <div style="color:var(--text-primary); margin-bottom:4px;">${b.clientName || 'Cliente'} • ${(b.items || []).map(s => s.name).join(' + ')}</div>
-                        <div style="display:flex; justify-content:space-between; align-items:center; color:var(--text-secondary);">
-                            <span>Barbeiro: <strong>${b.barberName}</strong></span>
-                            ${b.status !== 'cancelado' ? `<button type="button" class="danger-btn" onclick="cancelClientBooking('${b.id}')">Cancelar Horário</button>` : ''}
-                        </div>
-                    </div>
-                `).join('');
-            }
-            document.getElementById('my-bookings-modal').classList.add('open');
-        }
-
-        async function cancelClientBooking(bookingId) {
-            const target = appState.bookings.find(b => b.id === bookingId);
-            if (target) {
-                target.status = 'cancelado';
-                saveData();
-                if (target.firebaseKey) {
-                    await fetch(`${FIREBASE_DB_URL}/bookings/${target.firebaseKey}.json`, {
-                        method: 'PATCH',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ status: 'cancelado' })
-                    }).catch(() => {});
-                }
-                renderTimeSlots();
-                openMyBookingsModal();
-                showToast('Agendamento cancelado e horário liberado!');
-            }
         }
 
         window.addEventListener('DOMContentLoaded', async () => {
