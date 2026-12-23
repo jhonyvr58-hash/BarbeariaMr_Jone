@@ -405,6 +405,7 @@
 
         let knownBookingIds = new Set();
         let pollTimer = null;
+        let syncInProgress = false;
 
         function horaParaMin(hhmm) {
             if (!hhmm || !hhmm.includes(':')) return 0;
@@ -501,22 +502,36 @@
             syncBookingsFromFirebase({ silentNewAlert: true });
         }
 
+        function firebaseSafeKey(value) {
+            const text = String(value || '');
+            try {
+                return btoa(unescape(encodeURIComponent(text)))
+                    .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+            } catch (e) {
+                return 'booking_' + text.replace(/[^a-zA-Z0-9_-]/g, '_');
+            }
+        }
+
         async function pushBookingToFirebase(booking) {
             if (!FIREBASE_DB_URL || !booking) return;
             try {
-                const res = await fetch(`${FIREBASE_DB_URL}/bookings.json`, {
-                    method: 'POST',
+                // PUT em uma chave estável: repetir o envio não cria outro registro.
+                if (!booking.id) {
+                    booking.id = 'BAL-' + (crypto.randomUUID ? crypto.randomUUID() : Date.now() + '-' + Math.random().toString(36).slice(2));
+                }
+                const key = booking.firebaseKey || firebaseSafeKey(booking.id);
+                const res = await fetch(`${FIREBASE_DB_URL}/bookings/${key}.json`, {
+                    method: 'PUT',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify(booking)
                 });
                 if (res.ok) {
-                    const data = await res.json();
-                    if (data && data.name) {
-                        booking.firebaseKey = data.name;
-                        saveData();
-                    }
+                    booking.firebaseKey = key;
+                    saveData();
                 }
-            } catch (e) {}
+            } catch (e) {
+                console.error('Falha ao salvar agendamento no Firebase:', e);
+            }
         }
 
         async function patchBookingInFirebase(booking) {
@@ -541,51 +556,72 @@
 
         async function syncBookingsFromFirebase(options = {}) {
             const { silentNewAlert = false } = options;
-            if (!FIREBASE_DB_URL) return;
+            if (!FIREBASE_DB_URL || syncInProgress) return;
+            syncInProgress = true;
             try {
                 const res = await fetch(`${FIREBASE_DB_URL}/bookings.json?t=${Date.now()}`, { cache: 'no-store' });
                 if (!res.ok) return;
                 const rawData = await res.json();
 
                 const hadInit = knownBookingIds.size > 0;
-                const cloudList = [];
+                const byId = new Map();
+                const withoutId = [];
+                const duplicateKeys = [];
+
                 if (rawData && typeof rawData === 'object') {
                     Object.entries(rawData).forEach(([firebaseKey, item]) => {
-                        if (item && typeof item === 'object') {
-                            cloudList.push({ ...item, firebaseKey });
+                        if (!item || typeof item !== 'object') return;
+                        const booking = { ...item, firebaseKey };
+                        if (!booking.id) {
+                            withoutId.push(booking);
+                            return;
+                        }
+                        const previous = byId.get(String(booking.id));
+                        if (!previous) {
+                            byId.set(String(booking.id), booking);
+                            return;
+                        }
+                        const previousTime = new Date(previous.updatedAt || previous.createdAt || 0).getTime() || 0;
+                        const currentTime = new Date(booking.updatedAt || booking.createdAt || 0).getTime() || 0;
+                        if (currentTime >= previousTime) {
+                            duplicateKeys.push(previous.firebaseKey);
+                            byId.set(String(booking.id), booking);
+                        } else {
+                            duplicateKeys.push(booking.firebaseKey);
                         }
                     });
                 }
 
-                cloudList.sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
-
+                const cloudList = [...byId.values(), ...withoutId]
+                    .sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
                 const newOnes = [];
                 if (hadInit && !silentNewAlert) {
                     cloudList.forEach(b => {
-                        if (b.id && !knownBookingIds.has(b.id) && b.status !== 'cancelado') {
-                            newOnes.push(b);
-                        }
+                        if (b.id && !knownBookingIds.has(b.id) && b.status !== 'cancelado') newOnes.push(b);
                     });
                 }
+
+                // Remove apenas cópias com o mesmo ID; preserva registros sem ID.
+                await Promise.all(duplicateKeys.map(key =>
+                    fetch(`${FIREBASE_DB_URL}/bookings/${key}.json`, { method: 'DELETE' }).catch(() => null)
+                ));
 
                 knownBookingIds = new Set(cloudList.map(b => b.id).filter(Boolean));
                 appState.bookings = cloudList;
                 saveData();
-
                 const statusEl = document.getElementById('sync-status-label');
                 if (statusEl) statusEl.textContent = `Firebase online • ${cloudList.length} registro(s)`;
-
                 if (document.getElementById('dashboard-view').style.display !== 'none') {
                     renderAgenda();
                     renderContabilidade();
                 }
-
-                if (newOnes.length > 0) {
-                    triggerBookingNotification(newOnes[0]);
-                }
+                if (newOnes.length > 0) triggerBookingNotification(newOnes[0]);
             } catch (e) {
                 const statusEl = document.getElementById('sync-status-label');
                 if (statusEl) statusEl.textContent = 'Sem conexão com o banco';
+                console.error('Erro na sincronização:', e);
+            } finally {
+                syncInProgress = false;
             }
         }
 <!-- === FIM PARTE 7/15 === -->
@@ -861,7 +897,7 @@
             const startMin = (now.getHours() * 60) + now.getMinutes();
 
             const entry = {
-                id: 'BAL-' + Math.floor(1000 + Math.random() * 9000),
+                id: 'BAL-' + (crypto.randomUUID ? crypto.randomUUID() : Date.now() + '-' + Math.random().toString(36).slice(2)),
                 clientName,
                 clientPhone: 'Balcão',
                 notes: 'Lançamento manual',
